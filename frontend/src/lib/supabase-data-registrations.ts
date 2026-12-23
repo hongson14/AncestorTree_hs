@@ -41,14 +41,13 @@ export async function submitRegistration(input: CreateRegistrationInput): Promis
 
   sanitized.full_name = (sanitized.full_name as string).trim();
 
-  const { data, error } = await supabase
+  // Visitors may insert but not read registrations, so do not ask for the row back.
+  const { error } = await supabase
     .from('member_registrations')
-    .insert(sanitized)
-    .select()
-    .single();
+    .insert(sanitized);
 
   if (error) throw error;
-  return data;
+  return { ...sanitized, id: 'submitted', status: 'pending' } as unknown as MemberRegistration;
 }
 
 /** Get all registrations (admin/editor only). */

@@ -309,7 +309,9 @@ export async function proxy(request: NextRequest) {
       }
 
       // Admin routes require admin or editor role
-      if (pathname.startsWith('/admin')) {
+      // /api/backup reads and overwrites the whole database with the secret key,
+      // so it needs the same role check as the admin pages.
+      if (pathname.startsWith('/admin') || pathname.startsWith('/api/backup')) {
         mwLog('INFO', 'admin_check', { pathname, userId: user.id, role: profile?.role ?? null });
         if (profile?.role !== 'admin' && profile?.role !== 'editor') {
           mwLog('WARN', 'redirect', { pathname, destination: '/', reason: 'insufficient_role', role: profile?.role });
