@@ -412,7 +412,7 @@ function LoginForm() {
 
   // Determine card title/description based on current view
   let cardTitle = 'Đăng nhập';
-  let cardDescription = 'Cổng thông tin gia phả';
+  let cardDescription = 'Để xem cây gia phả/ Email: xemgiapha@hodang / Mật khẩu: xemgiapha ';
   if (totpFactorId) {
     cardTitle = 'Xác thực 2 bước';
     cardDescription = 'Nhập mã từ ứng dụng xác thực';
