@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Users, Plus, Search, UserPlus } from 'lucide-react';
+import { RemoveSpouseButton } from '@/components/people/remove-spouse-button';
 import type { Person, PersonRelations } from '@/types';
 
 // ─── PersonLink ───────────────────────────────────────────────────────────────
@@ -385,7 +386,9 @@ interface OwnFamilySectionProps {
   currentPerson: Person;
   canEdit: boolean;
   index: number;
+  otherFamilies: PersonRelations['ownFamilies'];
   onAddChild: (familyId: string) => void;
+  onChanged: () => void;
 }
 
 function OwnFamilySection({
@@ -393,7 +396,9 @@ function OwnFamilySection({
   currentPerson,
   canEdit,
   index,
+  otherFamilies,
   onAddChild,
+  onChanged,
 }: OwnFamilySectionProps) {
   const { family, spouse, children } = familyEntry;
   const spouseLabel = currentPerson.gender === 1 ? 'Vợ' : 'Chồng';
@@ -404,14 +409,24 @@ function OwnFamilySection({
 
       {/* Spouse */}
       <div>
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-          {spouseLabel}
-          {family.marriage_date && (
-            <span className="ml-2 normal-case font-normal">
-              (kết hôn {family.marriage_date})
-            </span>
+        <div className="flex items-center justify-between mb-1">
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            {spouseLabel}
+            {family.marriage_date && (
+              <span className="ml-2 normal-case font-normal">
+                (kết hôn {family.marriage_date})
+              </span>
+            )}
+          </p>
+          {canEdit && (
+            <RemoveSpouseButton
+              entry={familyEntry}
+              otherFamilies={otherFamilies}
+              personGender={currentPerson.gender}
+              onDone={onChanged}
+            />
           )}
-        </p>
+        </div>
         {spouse ? (
           <PersonLink person={spouse} />
         ) : (
@@ -576,7 +591,9 @@ export function FamilyRelationsCard({ person, canEdit }: FamilyRelationsCardProp
                   currentPerson={person}
                   canEdit={canEdit}
                   index={idx}
+                  otherFamilies={ownFamilies.filter((f) => f.family.id !== familyEntry.family.id)}
                   onAddChild={openChildDialog}
+                  onChanged={() => refetch()}
                 />
               ))}
             </div>
