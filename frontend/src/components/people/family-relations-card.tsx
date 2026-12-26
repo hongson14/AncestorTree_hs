@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Users, Plus, Search, UserPlus } from 'lucide-react';
+import { ParentsSection } from '@/components/people/parents-section';
 import { RemoveSpouseButton } from '@/components/people/remove-spouse-button';
 import type { Person, PersonRelations } from '@/types';
 
@@ -532,54 +533,23 @@ export function FamilyRelationsCard({ person, canEdit }: FamilyRelationsCardProp
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Parents section */}
-          {parentFamily && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                    Cha
-                  </p>
-                  {parentFamily.father ? (
-                    <PersonLink person={parentFamily.father} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground px-2">Chưa rõ</p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                    Mẹ
-                  </p>
-                  {parentFamily.mother ? (
-                    <PersonLink person={parentFamily.mother} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground px-2">Chưa rõ</p>
-                  )}
-                </div>
+          <ParentsSection person={person} canEdit={canEdit} />
+
+          {/* Siblings */}
+          {parentFamily && parentFamily.siblings.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
+                Anh/Chị/Em ({parentFamily.siblings.length})
+              </p>
+              <div className="space-y-0.5">
+                {parentFamily.siblings.map((sib) => (
+                  <PersonLink key={sib.id} person={sib} />
+                ))}
               </div>
-
-              {/* Siblings */}
-              {parentFamily.siblings.length > 0 && (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                    Anh/Chị/Em ({parentFamily.siblings.length})
-                  </p>
-                  <div className="space-y-0.5">
-                    {parentFamily.siblings.map((sib) => (
-                      <PersonLink key={sib.id} person={sib} />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <Separator />
             </div>
           )}
 
-          {!parentFamily && (
-            <div className="text-sm text-muted-foreground">
-              Chưa có thông tin cha/mẹ
-            </div>
-          )}
+          <Separator />
 
           {/* Own families (spouse + children) */}
           {ownFamilies.length > 0 ? (

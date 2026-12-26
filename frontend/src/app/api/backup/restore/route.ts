@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import AdmZip from 'adm-zip';
+import { USER_COLUMNS } from '@/lib/sync/tables';
 
 /** 500 MB max import file */
 const MAX_IMPORT_SIZE = 500 * 1024 * 1024;
@@ -80,6 +81,7 @@ const TABLE_COLUMNS: Record<string, Set<string>> = {
   cau_duong_pools: new Set([
     'id', 'name', 'ancestor_id', 'min_generation', 'max_age_lunar',
     'description', 'is_active', 'created_at', 'updated_at',
+    'require_married', 'custom_order',
   ]),
   cau_duong_assignments: new Set([
     'id', 'pool_id', 'year', 'ceremony_type', 'host_person_id',
@@ -91,6 +93,13 @@ const TABLE_COLUMNS: Record<string, Set<string>> = {
     'category', 'tags', 'person_id', 'uploaded_by', 'created_at', 'updated_at',
   ]),
 };
+
+/** SQLite không lưu được true/false, mảng hay đối tượng JSON. */
+function toSqlite(value: unknown): string | number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  return typeof value === 'object' ? JSON.stringify(value) : (value as string | number);
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -143,6 +152,10 @@ export async function POST(request: NextRequest) {
       const { getDatabase, flushToDisk } = await import('../../desktop-db/sqlite-db');
       const db = await getDatabase();
 
+      // Bản sao lưu không kèm tài khoản, nên các cột trỏ tới tài khoản trên web
+      // (người tạo, người duyệt) sẽ không có nơi trỏ tới. Tạm tắt kiểm tra khóa ngoại.
+      db.run('PRAGMA foreign_keys = OFF');
+
       // Clear in reverse FK order
       for (const table of deleteOrder) {
         try { db.run(`DELETE FROM "${table}"`); } catch { /* table may not exist */ }
@@ -157,18 +170,47 @@ export async function POST(request: NextRequest) {
           try {
             const cols = Object.keys(row).filter(c => allowed?.has(c));
             if (cols.length === 0) continue;
-            const vals = cols.map(c => row[c]);
+            const vals = cols.map(c => toSqlite(row[c]));
             const placeholders = cols.map(() => '?').join(', ');
             db.run(
               `INSERT OR IGNORE INTO "${table}" (${cols.map(c => `"${c}"`).join(', ')}) VALUES (${placeholders})`,
               vals
             );
-            totalInserted++;
+            if (db.getRowsModified() > 0) totalInserted++;
+            else errors.push(`${table}: không nạp được ${row.display_name ?? row.title ?? row.id}`);
           } catch (err) {
             errors.push(`${table}: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
       }
+
+      // Thông tin dòng họ chỉ có một dòng: cập nhật thay vì xóa đi thêm lại.
+      const settings = manifest.tables.clan_settings?.[0] as Record<string, unknown> | undefined;
+      if (settings) {
+        const existing = new Set(
+          (db.exec('PRAGMA table_info(clan_settings)')[0]?.values ?? []).map(col => String(col[1])),
+        );
+        const cols = Object.keys(settings).filter(
+          c => existing.has(c) && !['id', 'updated_by', 'login_config'].includes(c),
+        );
+        if (cols.length > 0) {
+          db.run(
+            `UPDATE clan_settings SET ${cols.map(c => `"${c}" = ?`).join(', ')}`,
+            cols.map(c => toSqlite(settings[c])),
+          );
+        }
+      }
+
+      db.run('PRAGMA foreign_keys = ON');
+
+      // Ghi nhớ dữ liệu web vừa nạp, để sau này biết offline đã sửa những gì.
+      const { readSyncTables, saveBase } = await import('@/lib/sync/desktop');
+      saveBase(
+        db,
+        manifest.mode === 'web'
+          ? { exported_at: manifest.exported_at, tables: readSyncTables(db) }
+          : manifest.base ?? null,
+      );
 
       // Restore inline media files
       let mediaRestored = 0;
@@ -218,6 +260,10 @@ export async function POST(request: NextRequest) {
         } catch { /* ignore — table may be empty */ }
       }
 
+      // File từ bản offline có thể nhắc tới tài khoản không tồn tại trên web.
+      const { data: profiles, error: profilesError } = await supabase.from('profiles').select('id');
+      const knownProfiles = profilesError ? null : new Set((profiles ?? []).map(p => p.id));
+
       // Insert rows using allowlist
       for (const table of IMPORT_TABLES) {
         const rows = manifest.tables[table] as Record<string, unknown>[] | undefined;
@@ -227,7 +273,9 @@ export async function POST(request: NextRequest) {
         // Filter each row to whitelisted columns only
         const sanitized = rows.map(row =>
           Object.fromEntries(
-            Object.entries(row).filter(([k]) => allowed?.has(k))
+            Object.entries(row)
+              .filter(([k]) => allowed?.has(k))
+              .map(([k, v]) => [k, USER_COLUMNS.has(k) && knownProfiles && !knownProfiles.has(String(v)) ? null : v])
           )
         ).filter(row => Object.keys(row).length > 0);
 

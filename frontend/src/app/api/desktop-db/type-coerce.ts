@@ -17,7 +17,8 @@ const BOOLEAN_COLUMNS: Record<string, Set<string>> = {
   media: new Set(['is_primary']),
   achievements: new Set(['is_featured']),
   clan_articles: new Set(['is_featured']),
-  cau_duong_pools: new Set(['is_active']),
+  cau_duong_pools: new Set(['is_active', 'require_married']),
+  notifications: new Set(['is_read']),
 };
 
 /** Check if a column is boolean for a given table */
@@ -28,6 +29,11 @@ export function isBooleanColumn(table: string, column: string): boolean {
 /** Columns that are JSONB in PostgreSQL but TEXT in SQLite */
 const JSON_COLUMNS: Record<string, Set<string>> = {
   contributions: new Set(['changes']),
+  posts: new Set(['images']),
+  cau_duong_pools: new Set(['custom_order']),
+  clan_settings: new Set([
+    'council_members', 'ancestral_hall_images', 'ancestral_hall_coordinates', 'ceremony_schedule',
+  ]),
 };
 
 /** Convert a row from SQLite types to PostgreSQL-like types */

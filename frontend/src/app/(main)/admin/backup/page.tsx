@@ -22,7 +22,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { SyncCard } from '@/components/admin/sync-card';
 import { useBackupSchedule, type BackupInterval } from '@/hooks/use-backup-schedule';
 
 type IncludeMedia = 'skip' | 'reference' | 'inline';
@@ -48,13 +50,24 @@ const TABLE_NAMES: Record<string, string> = {
   cau_duong_pools: 'Nhóm cầu đương',
   cau_duong_assignments: 'Lịch cầu đương',
   clan_documents: 'Tài liệu',
+  clan_settings: 'Thông tin dòng họ',
 };
 
 const isDesktop = process.env.NEXT_PUBLIC_DESKTOP_MODE === 'true';
 
+/** Tên file ghi rõ xuất từ bản nào và lúc nào, để không chọn nhầm. */
+function backupFilename() {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}h${two(now.getMinutes())}`;
+  return `giapha-${isDesktop ? 'offline' : 'web'}-${stamp}.zip`;
+}
+
 export default function BackupPage() {
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [syncVersion, setSyncVersion] = useState(0);
+  const queryClient = useQueryClient();
   const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(null);
   const [includeMedia, setIncludeMedia] = useState<IncludeMedia>('reference');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -95,7 +108,7 @@ export default function BackupPage() {
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
-      const filename = `giapha-${new Date().toISOString().slice(0, 10)}.zip`;
+      const filename = backupFilename();
       const a = document.createElement('a');
       a.href = url; a.download = filename; a.click();
       URL.revokeObjectURL(url);
@@ -110,8 +123,27 @@ export default function BackupPage() {
 
   // ── Restore handler ────────────────────────────────────────────────────
   async function handleRestore(file: File) {
+    let warning = '';
+    if (isDesktop) {
+      // Nạp dữ liệu web sẽ thay hết dữ liệu trên máy: báo trước nếu còn chỗ chưa đưa lên web.
+      try {
+        const check = new FormData();
+        check.append('file', file);
+        const res = await fetch('/api/backup/sync', { method: 'POST', body: check });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        if (data.lost.length > 0) {
+          const list = data.lost.slice(0, 8).map((item: string) => `• ${item}`).join('\n');
+          const more = data.lost.length > 8 ? `\n… và ${data.lost.length - 8} chỗ khác` : '';
+          warning = `⚠ CÒN ${data.lost.length} CHỖ TRÊN MÁY NÀY CHƯA CÓ TRONG FILE, NẠP VÀO SẼ MẤT:\n${list}${more}\n\nNên bấm Hủy, xuất file offline và gộp lên web trước.\n\n`;
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Không đọc được file');
+        return;
+      }
+    }
     if (!window.confirm(
-      `Xác nhận khôi phục từ "${file.name}"?\n\nTOÀN BỘ dữ liệu hiện tại sẽ bị XÓA và thay thế bằng dữ liệu trong file sao lưu.\n\nHành động này KHÔNG THỂ hoàn tác.`
+      `${warning}Xác nhận khôi phục từ "${file.name}"?\n\nTOÀN BỘ dữ liệu hiện tại sẽ bị XÓA và thay thế bằng dữ liệu trong file sao lưu.\n\nHành động này KHÔNG THỂ hoàn tác.`
     )) return;
 
     setRestoring(true);
@@ -123,6 +155,8 @@ export default function BackupPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Khôi phục thất bại');
       setRestoreResult(data);
+      setSyncVersion(v => v + 1);
+      await queryClient.invalidateQueries();
       toast.success(`Khôi phục thành công — ${data.total_inserted} bản ghi`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Khôi phục thất bại');
@@ -242,6 +276,8 @@ export default function BackupPage() {
         )}
       </div>
 
+      <SyncCard key={syncVersion} onExport={() => handleExport(true)} exporting={exporting} />
+
       {/* ══════════════════════════════════════════════════════════════════
           SECTION 2 — KHÔI PHỤC
       ══════════════════════════════════════════════════════════════════ */}
@@ -251,9 +287,11 @@ export default function BackupPage() {
             <Upload className="w-5 h-5 text-orange-600 dark:text-orange-400" />
           </div>
           <div>
-            <h2 className="font-semibold text-lg">Khôi phục dữ liệu</h2>
+            <h2 className="font-semibold text-lg">{isDesktop ? 'Nạp dữ liệu từ web' : 'Khôi phục dữ liệu'}</h2>
             <p className="text-sm text-muted-foreground">
-              Chọn file ZIP đã sao lưu trước đó để khôi phục toàn bộ dữ liệu.
+              {isDesktop
+                ? 'Chọn file giapha-web vừa tải từ web để cập nhật bản offline.'
+                : 'Chỉ dùng khi web bị mất dữ liệu. Muốn đưa phần sửa offline lên, dùng khung Gộp ở trên.'}
             </p>
           </div>
         </div>

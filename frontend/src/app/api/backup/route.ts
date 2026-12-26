@@ -18,7 +18,7 @@ const EXPORT_TABLES = [
   'contributions', 'events', 'media',
   'achievements', 'fund_transactions', 'scholarships', 'clan_articles',
   'cau_duong_pools', 'cau_duong_assignments',
-  'clan_documents',
+  'clan_documents', 'clan_settings',
 ] as const;
 
 type IncludeMedia = 'skip' | 'reference' | 'inline';
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest) {
 
     const zip = new AdmZip();
     const exportedData: Record<string, unknown[]> = {};
+    let base: unknown = undefined;
 
     // ── Desktop mode: query SQLite ─────────────────────────────────────────
     if (isDesktop) {
@@ -59,6 +60,10 @@ export async function POST(request: NextRequest) {
           exportedData[table] = []; // table may not exist in older schema
         }
       }
+
+      // Kèm "bản gốc" để web biết offline đã sửa những gì khi gộp.
+      const { loadBase } = await import('@/lib/sync/desktop');
+      base = loadBase(db);
 
       // Embed media files when requested
       if (includeMedia === 'inline') {
@@ -94,13 +99,10 @@ export async function POST(request: NextRequest) {
       const { createServiceRoleClient } = await import('@/lib/supabase');
       const supabase = createServiceRoleClient();
 
+      // Đọc từng trang 1.000 dòng, và báo lỗi thay vì âm thầm xuất thiếu.
+      const { fetchAllRows } = await import('@/lib/sync/web');
       for (const table of EXPORT_TABLES) {
-        try {
-          const { data } = await supabase.from(table).select('*');
-          exportedData[table] = data ?? [];
-        } catch {
-          exportedData[table] = [];
-        }
+        exportedData[table] = await fetchAllRows(supabase, table);
       }
       // Note: inline media not supported in web mode (files reside in Supabase Storage)
     }
@@ -114,9 +116,10 @@ export async function POST(request: NextRequest) {
       include_media: includeMedia,
       row_counts: Object.fromEntries(EXPORT_TABLES.map(t => [t, exportedData[t].length])),
       tables: exportedData,
+      base,
     };
 
-    zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8'));
+    zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest), 'utf-8'));
 
     const zipBuffer = zip.toBuffer();
     const filename = `giapha-${new Date().toISOString().slice(0, 10)}.zip`;

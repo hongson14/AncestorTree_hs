@@ -10,6 +10,7 @@
 
 import { use } from 'react';
 import { usePerson, useUpdatePerson } from '@/hooks/use-people';
+import { ParentsSection } from '@/components/people/parents-section';
 import { PersonForm } from '@/components/people/person-form';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -122,6 +123,13 @@ export default function EditPersonPage({ params }: PageProps) {
         </Button>
         <h1 className="text-2xl font-bold">Chỉnh sửa: {person.display_name}</h1>
       </div>
+
+      <Card>
+        <CardContent className="space-y-3 pt-6">
+          <h2 className="font-semibold">Cha mẹ</h2>
+          <ParentsSection person={person} canEdit />
+        </CardContent>
+      </Card>
 
       <PersonForm 
         person={person} 
